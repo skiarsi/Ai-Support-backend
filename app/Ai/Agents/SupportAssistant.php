@@ -20,7 +20,7 @@ class SupportAssistant implements Agent, Conversational, HasTools
      */
     public function instructions(): Stringable|string
     {
-        return 'You are a helpful assistant.';
+        return 'You are a helpful technical support assistant. Provide clear, concise, and accurate answers.';
     }
 
     /**

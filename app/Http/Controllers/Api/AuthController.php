@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\UserRegister;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -18,7 +21,6 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'remember_me' => ['sometimes', 'boolean'],
         ]);
 
         if ($validator->fails()) {
@@ -31,10 +33,45 @@ class AuthController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        $ttl = $request->boolean('remember_me') ? 43200 : 1440; // ۳۰ روز یا ۱ روز (به دقیقه)
-        $token = auth('api')->setTTL($ttl)->login($user);
+        event(new Registered($user));
 
-        return $this->respondWithToken($token, $user, $ttl, 201);
+        return response()->json([
+            'message' => 'Registration successful. Please verify your email.',
+            'user' => $user,
+        ], 201);
+    }
+
+    public function verifyEmail(Request $request, $id, $hash)
+    {
+        $user = User::findOrFail($id);
+
+        if (!hash_equals((string) $hash, sha1($user->getEmailForVerification()))) {
+            return response()->json(['message' => 'Invalid verification link.'], 403);
+        }
+
+        if (!$user->hasVerifiedEmail()) {
+            $user->markEmailAsVerified();
+            event(new Verified($user));
+        }
+
+        return redirect(env('FRONTEND_URL', 'http://localhost:3000') . '/welcome?verified=1');
+    }
+
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $request->validate([
+            'email' => ['required', 'email', 'exists:users,email'],
+        ]);
+
+        $user = User::where('email', $request->email)->first();
+
+        if ($user->hasVerifiedEmail()) {
+            return response()->json(['message' => 'Email already verified.'], 400);
+        }
+
+        $user->sendEmailVerificationNotification();
+
+        return response()->json(['message' => 'Verification link sent.']);
     }
 
     public function login(Request $request): JsonResponse
@@ -70,7 +107,7 @@ class AuthController extends Controller
     {
         try {
             $newToken = auth('api')->refresh();
-            $ttl = config('jwt.ttl'); // دقیقه
+            $ttl = config('jwt.ttl');
             return $this->respondWithToken($newToken, auth('api')->user(), $ttl);
         } catch (JWTException $e) {
             return response()->json(['message' => 'Token cannot be refreshed'], 401);
