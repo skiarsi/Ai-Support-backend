@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AssistantController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\TicketgrpController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,14 @@ Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
     });
+});
+
+Route::middleware(['auth:api'])->prefix('ticketgrp')->group(function(){
+    Route::get('/all', [TicketgrpController::class, 'all']);
+    Route::get('/{slug}', [TicketgrpController::class, 'show']);
+
+    Route::post('/group', [TicketgrpController::class, 'group']);
+    Route::post('/reorder', [TicketgrpController::class, 'reorder']);
 });
 
 
